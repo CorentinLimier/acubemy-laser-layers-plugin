@@ -137,3 +137,30 @@ export function spriteCanvas(name, scale = 1) {
 export function spriteURL(name, scale = 2) {
   return spriteCanvas(name, scale).toDataURL();
 }
+
+/** Give every <img data-icon="name"> under root its sprite. */
+export function fillIcons(root) {
+  for (const img of root.querySelectorAll("img[data-icon]")) img.src = spriteURL(img.dataset.icon);
+}
+
+/**
+ * Draw a sprite centred on (x, y), in canvas pixels, optionally rotated, with an optional second
+ * image just below it in the sprite's own frame (the player's engine flame).
+ */
+export function drawSprite(ctx, sprite, x, y, angle = 0, below = null) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  // 16 headings: keeps the pixels steady instead of shimmering at every small turn.
+  if (angle) ctx.rotate(Math.round(angle / (Math.PI / 8)) * (Math.PI / 8));
+  const left = -Math.floor(sprite.width / 2);
+  const top = -Math.floor(sprite.height / 2);
+  if (below) ctx.drawImage(below, left, top + sprite.height);
+  ctx.drawImage(sprite, left, top);
+  ctx.restore();
+}
+
+/** A size × size square of colour centred on (x, y), in canvas pixels. */
+export function pixel(ctx, x, y, color, size = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x) - Math.floor(size / 2), Math.round(y) - Math.floor(size / 2), size, size);
+}

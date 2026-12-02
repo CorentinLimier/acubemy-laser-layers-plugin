@@ -1,4 +1,4 @@
-import { spriteCanvas } from "./sprites.js";
+import { drawSprite, pixel, spriteCanvas } from "./sprites.js";
 
 // Pixel art: the canvas is drawn at 1/PX resolution and scaled up without smoothing.
 // Game logic stays in screen pixels; only drawing converts to game pixels.
@@ -577,26 +577,13 @@ export class Game {
     if (this.state === "countdown") this.drawCountdown();
   }
 
-  /**
-   * Draw a sprite centred on a point given in screen pixels, optionally rotated, with an
-   * optional second image just below it in the sprite's own frame (the player's engine flame).
-   */
+  /** drawSprite (sprites.js) at a point given in screen pixels. */
   drawSprite(sprite, x, y, angle = 0, below = null) {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.translate(Math.round(x / PX), Math.round(y / PX));
-    // 16 headings: keeps the pixels steady instead of shimmering at every small turn.
-    if (angle) ctx.rotate(Math.round(angle / (Math.PI / 8)) * (Math.PI / 8));
-    const left = -Math.floor(sprite.width / 2);
-    const top = -Math.floor(sprite.height / 2);
-    if (below) ctx.drawImage(below, left, top + sprite.height);
-    ctx.drawImage(sprite, left, top);
-    ctx.restore();
+    drawSprite(this.ctx, sprite, x / PX, y / PX, angle, below);
   }
 
   pixel(x, y, color, size = 1) {
-    this.ctx.fillStyle = color;
-    this.ctx.fillRect(Math.round(x) - Math.floor(size / 2), Math.round(y) - Math.floor(size / 2), size, size);
+    pixel(this.ctx, x, y, color, size);
   }
 
   drawBackdrop(now) {

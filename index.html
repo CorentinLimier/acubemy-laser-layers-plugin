@@ -81,36 +81,30 @@
             </section>
 
             <section class="step" data-step="howto">
-              <h2 class="step-title">How to play</h2>
-              <div class="control-grid">
-                <p class="howto-intro">You fly the <img class="icon" data-icon="player" alt="ship" /> ship. Survive the waves of <img class="icon" data-icon="chaser" alt="fighters" /> <img class="icon" data-icon="shooter" alt="saucers" />.</p>
-                <div class="control-row">
-                  <span class="chip" style="--c:#f2f5f8;color:#0a0a12">U</span>
-                  <span class="control-desc">Top layer · <b>U</b> moves left, <b>U'</b> moves right</span>
-                </div>
-                <div class="control-row">
-                  <span class="chip" style="--c:#ff2d4d">R</span>
-                  <span class="control-desc">Right layer · <b>R</b> moves up, <b>R'</b> moves down</span>
-                </div>
-                <div class="control-row">
-                  <span class="chip" style="--c:#ffd400;color:#0a0a12">D</span>
-                  <span class="control-desc">Bottom layer, either way · fires the laser · kills instantly · costs 1 <b>ammo</b></span>
-                </div>
-                <div class="control-row">
-                  <span class="chip chip-tilt" aria-hidden="true">⤢</span>
-                  <span class="control-desc">Tilt the cube like a plate to aim: the laser fires the way it leans</span>
-                </div>
+              <ol class="tut-tabs"></ol>
+              <div class="cinema">
+                <figure>
+                  <figcaption>YOUR CUBE</figcaption>
+                  <div class="tut-cube"></div>
+                  <span class="chip tut-move hidden"></span>
+                </figure>
+                <figure>
+                  <figcaption>YOUR SHIP</figcaption>
+                  <canvas class="tut-arena"></canvas>
+                </figure>
               </div>
-              <div class="pickup-legend">
-                <div><img class="icon" data-icon="ammo" alt="" /><b>AMMO</b><span>+2 shots</span></div>
-                <div><img class="icon" data-icon="shield" alt="" /><b>SHIELD</b><span>3 s, no damage</span></div>
-                <div><img class="icon" data-icon="heart" alt="" /><b>REPAIR</b><span>+10 hull</span></div>
+              <h2 class="step-title tut-title"></h2>
+              <p class="step-text tut-text"></p>
+              <div class="tut-try">
+                <span class="tut-try-label">Try it on your cube:</span>
+                <span class="tut-try-list"></span>
+                <span class="tut-try-ok">✓ Nice!</span>
               </div>
-              <p class="howto-note">Fly over them to pick them up.</p>
               <div class="step-buttons">
-                <button id="btn-howto-back" class="btn-outline">◂ Orientation</button>
-                <button id="btn-start-game" class="btn-primary">▶ START GAME</button>
+                <button class="btn-outline tut-back">◂ Back</button>
+                <button class="btn-primary tut-next">Next ▸</button>
               </div>
+              <button class="btn-secondary tut-skip">Skip the tutorial ▸▸</button>
             </section>
           </div>
         </div>

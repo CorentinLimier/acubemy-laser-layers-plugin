@@ -1,6 +1,7 @@
 import { onDevice, onFacelets, onGyro, onMove, resetGyro, rotate } from "./cube.js";
 import { createCubeView } from "./cube-view.js";
-import { spriteURL } from "./sprites.js";
+import { fillIcons } from "./sprites.js";
+import { createTutorial } from "./tutorial.js";
 import { Game, lerp } from "./game.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -9,13 +10,11 @@ const canvas = $("#game-canvas");
 const hud = $("#hud");
 const setup = $("#setup");
 const screenGameOver = $("#screen-gameover");
-const btnStartGame = $("#btn-start-game");
 const btnRetry = $("#btn-retry");
 const btnMenu = $("#btn-menu");
 const btnHudResetGyro = $("#btn-hud-reset-gyro");
 const btnResetGyro = $("#btn-reset-gyro");
 const btnOrientNext = $("#btn-orient-next");
-const btnHowtoBack = $("#btn-howto-back");
 const orientStatus = $("#orient-status");
 const vignetteHit = $("#vignette-hit");
 const milestoneBanner = $("#milestone-banner");
@@ -34,7 +33,7 @@ const finalWave = $("#final-wave");
 const finalKills = $("#final-kills");
 
 // Pixel icons in the HUD and the modal are the game's own sprites.
-for (const img of document.querySelectorAll("img[data-icon]")) img.src = spriteURL(img.dataset.icon);
+fillIcons(document);
 
 /** Restart a CSS animation, even if it is still playing. */
 function replay(el, cls) {
@@ -102,6 +101,8 @@ function showStep(next) {
   for (const el of setup.querySelectorAll("section[data-step]")) el.classList.toggle("hidden", el.dataset.step !== step);
   for (const el of setup.querySelectorAll("li[data-step]")) el.classList.toggle("active", el.dataset.step === pill);
   if (step === "orient") cubeView.setQuaternion(lastQuat);
+  if (step === "howto") tutorial.start();
+  else tutorial.stop();
   renderSetup();
 }
 
@@ -145,10 +146,10 @@ function renderOrientStatus() {
 btnResetGyro.addEventListener("click", resetGyro);
 btnHudResetGyro.addEventListener("click", resetGyro);
 btnOrientNext.addEventListener("click", () => showStep("howto"));
-btnHowtoBack.addEventListener("click", () => showStep("orient"));
 
 // --- Game flow ---
 function startGame() {
+  tutorial.stop();
   setup.classList.add("hidden");
   screenGameOver.classList.add("hidden");
   hud.classList.remove("hidden");
@@ -156,7 +157,6 @@ function startGame() {
   game.startCountdown();
 }
 
-btnStartGame.addEventListener("click", startGame);
 btnRetry.addEventListener("click", startGame);
 btnMenu.addEventListener("click", openSetup);
 
@@ -178,6 +178,7 @@ function resetAimSmoothing() {
 }
 
 const cubeView = createCubeView($("#cube-view"));
+const tutorial = createTutorial($('section[data-step="howto"]'), { onBack: () => showStep("orient"), onStart: startGame });
 
 onGyro((q) => {
   lastQuat = q;
@@ -189,6 +190,7 @@ onGyro((q) => {
     cubeView.setQuaternion(q);
     renderOrientStatus();
   }
+  tutorial.handleGyro(q);
 
   const [upX, , upZ] = rotate(q, [0, 1, 0]);
   smoothedRaw = {
@@ -211,6 +213,9 @@ onDevice((d) => {
   else renderSetup();
 });
 
-onMove((move) => game.handleMove(move.letter, move.direction));
+onMove((move) => {
+  game.handleMove(move.letter, move.direction);
+  tutorial.handleMove(move.letter, move.direction);
+});
 
 showStep(firstStep());
