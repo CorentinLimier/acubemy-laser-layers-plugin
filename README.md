@@ -28,7 +28,6 @@ npx serve --cors .
 ```
 
 In acubemy → **Games & Plugins → Developer mode**, enter `http://localhost:3000`.
-Opened directly in a browser, `window.__laserLayers.game` is available in the console.
 
 ```sh
 npm install      # dev tools only: ESLint

@@ -401,10 +401,6 @@ img.icon {
   max-width: 400px;
 }
 
-.status-line.error {
-  color: var(--red);
-}
-
 .status-line.ok {
   color: var(--green);
 }

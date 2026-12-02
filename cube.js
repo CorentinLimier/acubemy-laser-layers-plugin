@@ -1,17 +1,9 @@
 // The cube, as acubemy sees it. acubemy owns the Bluetooth connection, the gyro
 // calibration and the cube state: this plugin only listens to the SDK's events.
 
-/** True when the page is opened directly in a browser rather than inside acubemy. */
-export const standalone = window.parent === window;
-
-/** One call per quarter turn. The SDK sends quarter turns, but a half turn ("R2") is split just in case. */
+/** One call per quarter turn (the SDK splits half turns): fn({ letter: "R", direction: 0 = CW, 1 = CCW }). */
 export function onMove(fn) {
-  return acubemy.onMove(({ move, face, prime }) => {
-    const turns = move.includes("2") ? 2 : 1;
-    for (let i = 0; i < turns; i++) {
-      fn({ letter: face, direction: prime ? 1 : 0, notation: move });
-    }
-  });
+  return acubemy.onMove(({ face, prime }) => fn({ letter: face, direction: prime ? 1 : 0 }));
 }
 
 /** fn(device) now, and again whenever the cube connects, disconnects or changes. */
@@ -34,4 +26,17 @@ export function onFacelets(fn) {
 /** Make the cube's current physical orientation acubemy's "white up, green front". */
 export function resetGyro() {
   acubemy.calibrateGyro();
+}
+
+/** Rotate the vector [x, y, z] by the quaternion q, e.g. a cube axis into acubemy's gyro frame. */
+export function rotate(q, [x, y, z]) {
+  const n = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  const qx = q.x / n;
+  const qy = q.y / n;
+  const qz = q.z / n;
+  const qw = q.w / n;
+  const tx = 2 * (qy * z - qz * y);
+  const ty = 2 * (qz * x - qx * z);
+  const tz = 2 * (qx * y - qy * x);
+  return [x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)];
 }

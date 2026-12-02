@@ -1,7 +1,7 @@
-import { onDevice, onFacelets, onGyro, onMove, resetGyro, standalone } from "./cube.js";
+import { onDevice, onFacelets, onGyro, onMove, resetGyro, rotate } from "./cube.js";
 import { createCubeView } from "./cube-view.js";
 import { spriteURL } from "./sprites.js";
-import { Game } from "./game.js";
+import { Game, lerp } from "./game.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -36,10 +36,11 @@ const finalKills = $("#final-kills");
 // Pixel icons in the HUD and the modal are the game's own sprites.
 for (const img of document.querySelectorAll("img[data-icon]")) img.src = spriteURL(img.dataset.icon);
 
-function pulse(el) {
-  el.classList.remove("pulse");
+/** Restart a CSS animation, even if it is still playing. */
+function replay(el, cls) {
+  el.classList.remove(cls);
   void el.offsetWidth;
-  el.classList.add("pulse");
+  el.classList.add(cls);
 }
 
 let lastShieldSeconds = 0;
@@ -60,15 +61,14 @@ const game = new Game(canvas, {
   onAmmo: (ammo) => {
     ammoCount.textContent = ammo > 0 ? String(ammo) : "EMPTY";
     pillAmmo.classList.toggle("empty", ammo <= 0);
-    pulse(pillAmmo);
+    replay(pillAmmo, "pulse");
   },
   onShieldSeconds: (seconds) => {
     armorCount.textContent = seconds > 0 ? `${seconds}s` : "OFF";
     pillArmor.classList.toggle("active", seconds > 0);
-    if (seconds > lastShieldSeconds) pulse(pillArmor); // just picked up armor
+    if (seconds > lastShieldSeconds) replay(pillArmor, "pulse"); // just picked up armor
     lastShieldSeconds = seconds;
   },
-  onState: () => {},
   onGameOver: (score, best, wave, kills) => {
     finalScore.textContent = String(score);
     finalBest.textContent = String(best);
@@ -79,15 +79,9 @@ const game = new Game(canvas, {
   },
   onMilestone: (text) => {
     milestoneBanner.textContent = text;
-    milestoneBanner.classList.remove("show");
-    void milestoneBanner.offsetWidth;
-    milestoneBanner.classList.add("show");
+    replay(milestoneBanner, "show");
   },
-  onPlayerHit: () => {
-    vignetteHit.classList.remove("flash");
-    void vignetteHit.offsetWidth;
-    vignetteHit.classList.add("flash");
-  },
+  onPlayerHit: () => replay(vignetteHit, "flash"),
 });
 
 // --- Cube state ---
@@ -158,7 +152,6 @@ function startGame() {
   setup.classList.add("hidden");
   screenGameOver.classList.add("hidden");
   hud.classList.remove("hidden");
-  hpFill.style.width = "100%";
   resetAimSmoothing();
   game.startCountdown();
 }
@@ -184,26 +177,7 @@ function resetAimSmoothing() {
   smoothedRaw = { x: 0, y: -1 };
 }
 
-function cross(a, b) {
-  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
-}
-
-function rotateVector(q, v) {
-  const qv = { x: q.x, y: q.y, z: q.z };
-  const t = cross(qv, v);
-  t.x *= 2;
-  t.y *= 2;
-  t.z *= 2;
-  const c = cross(qv, t);
-  return { x: v.x + q.w * t.x + c.x, y: v.y + q.w * t.y + c.y, z: v.z + q.w * t.z + c.z };
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
 const cubeView = createCubeView($("#cube-view"));
-cubeView.setQuaternion(lastQuat);
 
 onGyro((q) => {
   lastQuat = q;
@@ -216,10 +190,10 @@ onGyro((q) => {
     renderOrientStatus();
   }
 
-  const up = rotateVector(q, { x: 0, y: 1, z: 0 });
+  const [upX, , upZ] = rotate(q, [0, 1, 0]);
   smoothedRaw = {
-    x: lerp(smoothedRaw.x, up.x, AIM_SMOOTHING),
-    y: lerp(smoothedRaw.y, up.z, AIM_SMOOTHING),
+    x: lerp(smoothedRaw.x, upX, AIM_SMOOTHING),
+    y: lerp(smoothedRaw.y, upZ, AIM_SMOOTHING),
   };
   if (Math.hypot(smoothedRaw.x, smoothedRaw.y) < AIM_DEADZONE_RAW) return;
   game.setAim(smoothedRaw.x * AIM_SENSITIVITY, smoothedRaw.y * AIM_SENSITIVITY);
@@ -237,13 +211,6 @@ onDevice((d) => {
   else renderSetup();
 });
 
-onMove((move) => {
-  game.handleMove(move.letter, move.direction, performance.now());
-});
+onMove((move) => game.handleMove(move.letter, move.direction));
 
 showStep(firstStep());
-
-// Opened directly in a browser: expose the game for debugging from the console.
-if (standalone) {
-  window.__laserLayers = { game };
-}

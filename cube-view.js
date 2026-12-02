@@ -1,8 +1,10 @@
+import { rotate } from "./cube.js";
+
 // A pixel-art 3D cube, turned by the gyro quaternion and painted with the cube's stickers, so the
 // player sees how acubemy thinks the cube is held. Rasterised by hand on a 64 px canvas (no
 // anti-aliasing: every pixel is one solid colour) and scaled up without smoothing, like the game.
 
-export const STICKER_COLORS = {
+const STICKER_COLORS = {
   U: "#f2f5f8", // white
   R: "#ff2d4d", // red
   F: "#22c55e", // green
@@ -146,19 +148,6 @@ function dot(a, b) {
 function normalize(a) {
   const l = Math.hypot(...a);
   return scale(a, 1 / l);
-}
-
-/** Rotate vector v by quaternion q. */
-function rotate(q, [x, y, z]) {
-  const n = Math.hypot(q.x, q.y, q.z, q.w) || 1;
-  const qx = q.x / n;
-  const qy = q.y / n;
-  const qz = q.z / n;
-  const qw = q.w / n;
-  const tx = 2 * (qy * z - qz * y);
-  const ty = 2 * (qz * x - qx * z);
-  const tz = 2 * (qx * y - qy * x);
-  return [x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)];
 }
 
 /** The camera looks down at the cube: tip the scene toward the viewer about X. */

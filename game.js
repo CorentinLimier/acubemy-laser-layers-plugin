@@ -20,7 +20,7 @@ const AMMO_PER_PICKUP = 2;
 
 const START_AMMO = 3;
 
-function lerp(a, b, t) {
+export function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 function len(v) {
@@ -74,7 +74,6 @@ export class Game {
   wave = 1;
   kills = 0;
   scoreFloat = 0;
-  runStartAt = 0;
   waveStartAt = 0;
   nextSpawnAt = 0;
   nextPickupAt = 0;
@@ -104,37 +103,6 @@ export class Game {
 
   /** Best score of this session (kept until the plugin is closed) */
   static highScore = 0;
-
-  get currentState() {
-    return this.state;
-  }
-
-  /** Debug/testing helper */
-  debugState() {
-    return {
-      hp: this.player?.hp,
-      ammo: this.player?.ammo,
-      shieldSecondsLeft: this.player ? Math.max(0, Math.ceil((this.player.invulnerableUntil - performance.now()) / 1000)) : 0,
-      score: Math.floor(this.scoreFloat),
-      wave: this.wave,
-      kills: this.kills,
-      enemyCount: this.enemies.length,
-      pickupCount: this.pickups.length,
-      pickups: this.pickups.map((pk) => ({ kind: pk.kind, x: pk.x, y: pk.y })),
-      playerPos: this.player ? { x: this.player.x, y: this.player.y } : null,
-      nearestEnemy: this.nearestEnemy(),
-    };
-  }
-
-  /** Debug/testing helper: grant resources without waiting on pickup RNG */
-  debugGrant(ammo, shieldSeconds) {
-    if (!this.player) return;
-    this.player.ammo += ammo;
-    this.cb.onAmmo?.(this.player.ammo);
-    if (shieldSeconds > 0) {
-      this.player.invulnerableUntil = performance.now() + shieldSeconds * 1000;
-    }
-  }
 
   resize() {
     const rect = this.canvas.parentElement?.getBoundingClientRect();
@@ -201,7 +169,6 @@ export class Game {
     this.state = "countdown";
     this.countdownValue = 3;
     this.countdownNextAt = performance.now() + 700;
-    this.cb.onState?.(this.state);
     this.loop(performance.now());
   }
 
@@ -241,24 +208,6 @@ export class Game {
     this.cb.onShieldSeconds?.(0);
   }
 
-  stop() {
-    this.state = "idle";
-    cancelAnimationFrame(this.rafHandle);
-  }
-
-  nearestEnemy() {
-    let best = null;
-    let bestD = Infinity;
-    for (const e of this.enemies) {
-      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-      if (d < bestD) {
-        bestD = d;
-        best = e;
-      }
-    }
-    return best;
-  }
-
   /** Set where the player is aiming (from the gyro tilt), as a direction vector */
   setAim(x, y) {
     if (!this.player) return;
@@ -268,36 +217,26 @@ export class Game {
   }
 
   /** Feed a cube move into the game */
-  handleMove(letter, direction, timestamp) {
+  handleMove(letter, direction) {
     if (this.state !== "playing") return;
-    const now = timestamp || performance.now();
 
     const moveVectors = MOVE_VECTORS[letter];
     if (moveVectors) {
       const dir = moveVectors[direction];
       this.player.vx += dir.x * MOVE_IMPULSE;
       this.player.vy += dir.y * MOVE_IMPULSE;
-      this.cb.onAction?.("move");
-      return;
-    }
-
-    if (letter === "D") {
+    } else if (letter === "D") {
       // D and D' are the exact same action — direction is ignored.
-      this.fireLaser(now);
-      return;
+      this.fireLaser(performance.now());
     }
   }
 
   fireLaser(now) {
     const p = this.player;
-    if (p.ammo <= 0 || now < p.nextAttackAt) {
-      this.cb.onAction?.("empty");
-      return;
-    }
+    if (p.ammo <= 0 || now < p.nextAttackAt) return;
     p.nextAttackAt = now + ATTACK_SAFETY_CD;
     p.ammo--;
     this.cb.onAmmo?.(p.ammo);
-    this.cb.onAction?.("attack");
 
     const facing = norm(p.facing);
     const c = this.center;
@@ -341,12 +280,10 @@ export class Game {
     if (Math.random() < 0.16) {
       this.orbs.push({ x: e.x, y: e.y, heal: 10, life: 9000 });
     }
-    [10, 25, 50, 100, 200].forEach((m) => {
-      if (this.kills === m) {
-        this.cb.onMilestone?.(`${m} KILLS!`);
-        this.shake(140, 5);
-      }
-    });
+    if ([10, 25, 50, 100, 200].includes(this.kills)) {
+      this.cb.onMilestone?.(`${this.kills} KILLS!`);
+      this.shake(140, 5);
+    }
   }
 
   shake(durationMs, magnitude) {
@@ -386,44 +323,13 @@ export class Game {
     const w = this.wave;
     // Shooters from wave 2, more often each wave: 12%, 17%, 22%… up to 32%.
     const canShoot = w >= 2 && Math.random() < Math.min(0.32, 0.12 + 0.05 * (w - 2));
-    const type = canShoot ? "shooter" : "chaser";
-
-    if (type === "chaser") {
-      this.enemies.push({
-        id: this.enemyId++,
-        type,
-        x,
-        y,
-        hp: 22 + w * 5,
-        maxHp: 22 + w * 5,
-        speed: Math.min(230, 85 + w * 7),
-        radius: 15,
-        contactTickAt: 0,
-        nextShotAt: 0,
-        knockVx: 0,
-        knockVy: 0,
-        spawnGraceUntil: now + 200,
-      });
-    } else {
-      this.enemies.push({
-        id: this.enemyId++,
-        type,
-        x,
-        y,
-        hp: 16 + w * 4,
-        maxHp: 16 + w * 4,
-        speed: Math.min(120, 50 + w * 4),
-        radius: 13,
-        contactTickAt: 0,
-        nextShotAt: now + 900 + Math.random() * 600,
-        knockVx: 0,
-        knockVy: 0,
-        spawnGraceUntil: now + 200,
-      });
-    }
+    const kind = canShoot
+      ? { type: "shooter", speed: Math.min(120, 50 + w * 4), radius: 13, nextShotAt: now + 900 + Math.random() * 600 }
+      : { type: "chaser", speed: Math.min(230, 85 + w * 7), radius: 15 };
+    this.enemies.push({ id: this.enemyId++, x, y, contactTickAt: 0, spawnGraceUntil: now + 200, ...kind });
   }
 
-  spawnPickup(now) {
+  spawnPickup() {
     if (this.pickups.length >= MAX_PICKUPS) return;
     const c = this.center;
     const angle = Math.random() * Math.PI * 2;
@@ -431,7 +337,7 @@ export class Game {
     const x = c.x + Math.cos(angle) * dist;
     const y = c.y + Math.sin(angle) * dist;
     const kind = Math.random() < 0.6 ? "ammo" : "armor";
-    this.pickups.push({ id: this.pickupId++, kind, x, y, bornAt: now });
+    this.pickups.push({ id: this.pickupId++, kind, x, y });
   }
 
   update(now, dtMs) {
@@ -458,7 +364,7 @@ export class Game {
 
     // pickup spawning
     if (now >= this.nextPickupAt) {
-      this.spawnPickup(now);
+      this.spawnPickup();
       this.nextPickupAt = now + PICKUP_SPAWN_MIN + Math.random() * PICKUP_SPAWN_JITTER;
     }
 
@@ -519,12 +425,6 @@ export class Game {
         }
       }
 
-      // knockback decay
-      e.x += e.knockVx * dt;
-      e.y += e.knockVy * dt;
-      e.knockVx *= Math.exp(-8 * dt);
-      e.knockVy *= Math.exp(-8 * dt);
-
       // contact damage
       if (dist < e.radius + p.radius && now >= e.contactTickAt) {
         e.contactTickAt = now + 500;
@@ -545,36 +445,31 @@ export class Game {
     }
     this.projectiles = this.projectiles.filter((pr) => pr.ttl > 0);
 
-    // heal orbs
-    for (const o of this.orbs) {
+    // heal orbs: expire, or are collected (and dropped) when the player flies over them
+    this.orbs = this.orbs.filter((o) => {
       o.life -= dtMs;
-      const d = Math.hypot(o.x - p.x, o.y - p.y);
-      if (d < 40) {
-        o.life = 0;
-        p.hp = Math.min(p.maxHp, p.hp + o.heal);
-        this.cb.onHp?.(p.hp, p.maxHp);
-        this.spawnFloatText(p.x, p.y - 30, `+${o.heal} HP`, "#ff4f7a");
-      }
-    }
-    this.orbs = this.orbs.filter((o) => o.life > 0);
+      if (o.life <= 0) return false;
+      if (Math.hypot(o.x - p.x, o.y - p.y) >= 40) return true;
+      p.hp = Math.min(p.maxHp, p.hp + o.heal);
+      this.cb.onHp?.(p.hp, p.maxHp);
+      this.spawnFloatText(p.x, p.y - 30, `+${o.heal} HP`, "#ff4f7a");
+      return false;
+    });
 
-    // ammo / armor pickups
-    for (const pk of this.pickups) {
-      const d = Math.hypot(pk.x - p.x, pk.y - p.y);
-      if (d < 34) {
-        if (pk.kind === "ammo") {
-          p.ammo += AMMO_PER_PICKUP;
-          this.cb.onAmmo?.(p.ammo);
-          this.spawnFloatText(p.x, p.y - 30, `+${AMMO_PER_PICKUP} AMMO`, "#ffe14d");
-        } else {
-          p.invulnerableUntil = now + ARMOR_DURATION;
-          this.spawnFloatText(p.x, p.y - 30, "SHIELD!", "#9ef6ff");
-        }
-        this.spawnParticles(pk.x, pk.y, pk.kind === "ammo" ? "#ffe14d" : "#3d8bff", 12);
-        pk.x = Infinity; // mark collected
+    // ammo / armor pickups, dropped once collected
+    this.pickups = this.pickups.filter((pk) => {
+      if (Math.hypot(pk.x - p.x, pk.y - p.y) >= 34) return true;
+      if (pk.kind === "ammo") {
+        p.ammo += AMMO_PER_PICKUP;
+        this.cb.onAmmo?.(p.ammo);
+        this.spawnFloatText(p.x, p.y - 30, `+${AMMO_PER_PICKUP} AMMO`, "#ffe14d");
+      } else {
+        p.invulnerableUntil = now + ARMOR_DURATION;
+        this.spawnFloatText(p.x, p.y - 30, "SHIELD!", "#9ef6ff");
       }
-    }
-    this.pickups = this.pickups.filter((pk) => pk.x !== Infinity);
+      this.spawnParticles(pk.x, pk.y, pk.kind === "ammo" ? "#ffe14d" : "#3d8bff", 12);
+      return false;
+    });
 
     // shield countdown (only reports on whole-second changes to avoid spamming the HUD)
     const shieldSecs = Math.max(0, Math.ceil((p.invulnerableUntil - now) / 1000));
@@ -615,8 +510,7 @@ export class Game {
     const score = Math.floor(this.scoreFloat);
     const best = Math.max(Game.highScore, score);
     Game.highScore = best;
-    this.cb.onState?.(this.state);
-    this.cb.onGameOver?.(score, best, this.wave, this.kills, performance.now() - this.runStartAt);
+    this.cb.onGameOver?.(score, best, this.wave, this.kills);
   }
 
   updateCountdown(now) {
@@ -625,11 +519,9 @@ export class Game {
       this.countdownNextAt = now + 700;
       if (this.countdownValue <= 0) {
         this.state = "playing";
-        this.runStartAt = now;
         this.waveStartAt = now;
         this.nextSpawnAt = now + 400;
         this.lastFrameTime = now;
-        this.cb.onState?.(this.state);
       }
     }
   }
@@ -685,14 +577,20 @@ export class Game {
     if (this.state === "countdown") this.drawCountdown();
   }
 
-  /** Draw a sprite centred on a point given in screen pixels, optionally rotated. */
-  drawSprite(sprite, x, y, angle = 0) {
+  /**
+   * Draw a sprite centred on a point given in screen pixels, optionally rotated, with an
+   * optional second image just below it in the sprite's own frame (the player's engine flame).
+   */
+  drawSprite(sprite, x, y, angle = 0, below = null) {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(Math.round(x / PX), Math.round(y / PX));
     // 16 headings: keeps the pixels steady instead of shimmering at every small turn.
     if (angle) ctx.rotate(Math.round(angle / (Math.PI / 8)) * (Math.PI / 8));
-    ctx.drawImage(sprite, -Math.floor(sprite.width / 2), -Math.floor(sprite.height / 2));
+    const left = -Math.floor(sprite.width / 2);
+    const top = -Math.floor(sprite.height / 2);
+    if (below) ctx.drawImage(below, left, top + sprite.height);
+    ctx.drawImage(sprite, left, top);
     ctx.restore();
   }
 
@@ -710,7 +608,6 @@ export class Game {
   }
 
   drawPlayer(now) {
-    const ctx = this.ctx;
     const p = this.player;
     const f = norm(p.facing);
     const gx = p.x / PX;
@@ -730,16 +627,8 @@ export class Game {
       this.pixel(ax + dx, ay + dy, "#ffe14d", 2);
 
     // Ship + flickering engine flame, turned to face the aim.
-    const ship = this.spr.player;
     const flame = Math.floor(now / 90) % 2 ? this.spr.flameA : this.spr.flameB;
-    ctx.save();
-    ctx.translate(Math.round(gx), Math.round(gy));
-    ctx.rotate(Math.round((Math.atan2(f.y, f.x) + Math.PI / 2) / (Math.PI / 8)) * (Math.PI / 8));
-    const left = -Math.floor(ship.width / 2);
-    const top = -Math.floor(ship.height / 2);
-    ctx.drawImage(flame, left, top + ship.height);
-    ctx.drawImage(ship, left, top);
-    ctx.restore();
+    this.drawSprite(this.spr.player, p.x, p.y, Math.atan2(f.y, f.x) + Math.PI / 2, flame);
 
     // Shield bubble, blinking in its last second.
     const shieldLeft = p.invulnerableUntil - now;

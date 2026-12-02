@@ -1,7 +1,7 @@
 // Pixel-art sprites, as text grids: one character per pixel, "." is transparent.
 // Ships point up (towards -y); the game rotates them to face where they're going.
 
-export const PALETTE = {
+const PALETTE = {
   W: "#ffffff",
   C: "#33e6ff", // player hull
   B: "#1d6fa3", // player wings
@@ -23,7 +23,7 @@ export const PALETTE = {
   G: "#5a6a8a", // engine nozzles
 };
 
-export const SPRITES = {
+const SPRITES = {
   player: [
     ".......W.......",
     "......WCW......",
