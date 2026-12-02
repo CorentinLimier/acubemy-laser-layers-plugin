@@ -220,4 +220,4 @@ onMove((move) => {
   tutorial.handleMove(move.letter, move.direction);
 });
 
-showStep(firstStep());
+openSetup();

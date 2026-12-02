@@ -47,7 +47,8 @@
           </div>
         </div>
 
-        <div id="setup" class="screen">
+        <!-- Hidden until main.js opens it on the right step: otherwise every step shows for a moment. -->
+        <div id="setup" class="screen hidden">
           <div class="modal" role="dialog" aria-labelledby="setup-title">
             <h1 class="logo" id="setup-title">LASER<span>LAYERS</span></h1>
             <ol class="steps">
@@ -62,14 +63,14 @@
               <p class="step-text">Connect your smart cube in acubemy. The game continues as soon as it's connected.</p>
             </section>
 
-            <section class="step" data-step="nogyro">
+            <section class="step hidden" data-step="nogyro">
               <div class="waiting-cube" aria-hidden="true"></div>
               <h2 class="step-title">This game needs a gyro cube</h2>
               <p class="step-text"><span id="nogyro-name">Your cube</span> isn't sending any orientation data. Laser Layers aims with the cube's gyroscope: connect a smart cube that has one in acubemy.</p>
               <p class="step-note">If your cube does have a gyroscope, move it a little: the game continues as soon as acubemy sends its orientation.</p>
             </section>
 
-            <section class="step" data-step="orient">
+            <section class="step hidden" data-step="orient">
               <div class="cv-scene" id="cube-view"></div>
               <h2 class="step-title">Hold it <span class="white-text">white on top</span>, <span class="green-text">green in front</span></h2>
               <p class="step-text">This is how the cube is held right now. If the picture doesn't match your hands, hold the cube white on top and green facing you, then reset the gyro.</p>
@@ -80,7 +81,7 @@
               </div>
             </section>
 
-            <section class="step" data-step="howto">
+            <section class="step hidden" data-step="howto">
               <ol class="tut-tabs"></ol>
               <div class="cinema">
                 <figure>
