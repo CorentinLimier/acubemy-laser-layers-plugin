@@ -1,10 +1,11 @@
 import { rotate } from "./cube.js";
 
-// A pixel-art 3D cube, turned by the gyro quaternion and painted with the cube's stickers, so the
-// player sees how acubemy thinks the cube is held. Rasterised by hand on a 64 px canvas (no
-// anti-aliasing: every pixel is one solid colour) and scaled up without smoothing, like the game.
+// A pixel-art 3D cube, turned by a gyro quaternion and painted with the cube's stickers, so the
+// player sees how acubemy thinks the cube is held; the tutorial also turns its layers. Rasterised
+// by hand on a 64 px canvas (no anti-aliasing: every pixel is one solid colour) and scaled up
+// without smoothing, like the game.
 
-const STICKER_COLORS = {
+export const STICKER_COLORS = {
   U: "#f2f5f8", // white
   R: "#ff2d4d", // red
   F: "#22c55e", // green
@@ -14,7 +15,6 @@ const STICKER_COLORS = {
 };
 
 const SIZE = 64; // canvas pixels
-const SCALE = 4; // screen pixels per canvas pixel
 const BODY = "#0b0b14";
 const OUTLINE = "#7c5cff";
 
@@ -38,20 +38,44 @@ const FACES = [
   { normal: [-1, 0, 0], origin: [-1.5, 1.5, -1.5], col: [0, 0, 1], row: [0, -1, 0] }, // L
   { normal: [0, 0, -1], origin: [1.5, 1.5, -1.5], col: [-1, 0, 0], row: [0, -1, 0] }, // B
 ];
-const GAP = 0.12; // body showing between stickers, in sticker units
+const FACE_INDEX = { U: 0, R: 1, F: 2, D: 3, L: 4, B: 5 };
+const STICKER_HALF = 0.38; // half a sticker: the body shows in the gaps between them
 
-export function createCubeView(container) {
+// The 26 cubies: centre, and for each face it shows, the facelet index of that sticker.
+const CUBIES = [];
+for (const x of [-1, 0, 1]) {
+  for (const y of [-1, 0, 1]) {
+    for (const z of [-1, 0, 1]) {
+      if (!x && !y && !z) continue;
+      const pos = [x, y, z];
+      const stickers = FACES.map((face, f) => {
+        if (dot(pos, face.normal) !== 1) return -1;
+        const d = add(add(pos, scale(face.normal, 0.5)), scale(face.origin, -1));
+        return f * 9 + Math.floor(dot(d, face.row)) * 3 + Math.floor(dot(d, face.col));
+      });
+      CUBIES.push({ pos, stickers });
+    }
+  }
+}
+
+/**
+ * Draw the cube in `container`, `scale` screen pixels per canvas pixel. `yaw` turns the camera
+ * around the cube (radians, negative shows the R face), without touching the gyro frame.
+ */
+export function createCubeView(container, { scale: zoom = 4, yaw = 0 } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
   canvas.className = "cv-canvas";
-  canvas.style.width = `${SIZE * SCALE}px`;
-  canvas.style.height = `${SIZE * SCALE}px`;
+  canvas.style.width = `${SIZE * zoom}px`;
+  canvas.style.height = `${SIZE * zoom}px`;
   container.replaceChildren(canvas);
   const ctx = canvas.getContext("2d");
+  const camera = axisAngle([0, 1, 0], yaw);
 
   let facelets = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
   let quat = { x: 0, y: 0, z: 0, w: 1 };
+  let turn = null; // { face, angle }: a layer part-way through a turn
   let pending = 0;
 
   function schedule() {
@@ -60,49 +84,57 @@ export function createCubeView(container) {
 
   function draw() {
     pending = 0;
-    const toView = (p) => rotateX(rotate(quat, p), PITCH);
+    // A turn spins its layer about the face's outward normal; clockwise (seen from that face) is negative.
+    const axis = turn && FACES[FACE_INDEX[turn.face]].normal;
+    const spin = turn && axisAngle(axis, -turn.angle);
+    const toView = (p, moving) => rotateX(rotate(camera, rotate(quat, moving ? rotate(spin, p) : p)), PITCH);
     const project = ([x, y, z]) => {
       const k = FOCAL / (CAMERA_Z - z);
       return [SIZE / 2 + x * k, SIZE / 2 - y * k];
     };
 
-    // The visible faces (at most 3), each as screen quads: the whole face, then its 9 stickers.
-    const faces = [];
-    FACES.forEach((face, f) => {
-      const n = toView(face.normal);
-      const centre = toView(face.normal.map((v) => v * 1.5));
-      const toCamera = [-centre[0], -centre[1], CAMERA_Z - centre[2]];
-      if (dot(n, toCamera) <= 0) return; // facing away
-      const lit = dot(n, LIGHT);
-      const shade = SHADES[lit > 0.55 ? 0 : lit > -0.1 ? 1 : 2];
-      const at = (c, r) => project(toView(add(face.origin, add(scale(face.col, c), scale(face.row, r)))));
-      const stickers = [];
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          const a = GAP;
-          const b = 1 - GAP;
-          stickers.push({
-            quad: [at(c + a, r + a), at(c + b, r + a), at(c + b, r + b), at(c + a, r + b)],
-            color: darken(STICKER_COLORS[facelets[f * 9 + r * 3 + c]] ?? "#444444", shade),
-          });
-        }
-      }
-      faces.push({ quad: [at(0, 0), at(3, 0), at(3, 3), at(0, 3)], stickers });
-    });
+    // Painter's algorithm: the farthest cubies first, each covered by the ones in front of it.
+    const cubies = CUBIES.map((c) => {
+      const moving = !!axis && dot(c.pos, axis) === 1;
+      const [x, y, z] = toView(c.pos, moving);
+      return { ...c, moving, depth: Math.hypot(x, y, z - CAMERA_Z) };
+    }).sort((a, b) => b.depth - a.depth);
 
-    // Rasterise: each pixel centre takes the colour of the sticker (or body) it falls in.
     const image = ctx.createImageData(SIZE, SIZE);
     const filled = new Uint8Array(SIZE * SIZE);
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
-        const p = [x + 0.5, y + 0.5];
-        const face = faces.find((fc) => inQuad(p, fc.quad));
-        if (!face) continue;
-        const sticker = face.stickers.find((s) => inQuad(p, s.quad));
-        put(image, x, y, sticker ? sticker.color : BODY);
-        filled[y * SIZE + x] = 1;
+    const fill = (quad, color) => {
+      const xs = quad.map((p) => p[0]);
+      const ys = quad.map((p) => p[1]);
+      for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(SIZE - 1, Math.ceil(Math.max(...ys))); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(SIZE - 1, Math.ceil(Math.max(...xs))); x++) {
+          if (!inQuad([x + 0.5, y + 0.5], quad)) continue;
+          put(image, x, y, color);
+          filled[y * SIZE + x] = 1;
+        }
       }
+    };
+
+    for (const cubie of cubies) {
+      FACES.forEach((face, f) => {
+        const centre = add(cubie.pos, scale(face.normal, 0.5));
+        const c = toView(centre, cubie.moving);
+        const n = toView(face.normal, cubie.moving);
+        if (dot(n, [-c[0], -c[1], CAMERA_Z - c[2]]) <= 0) return; // facing away
+        const lit = dot(n, LIGHT);
+        const shade = SHADES[lit > 0.55 ? 0 : lit > -0.1 ? 1 : 2];
+        const square = (h) =>
+          [
+            [-h, -h],
+            [h, -h],
+            [h, h],
+            [-h, h],
+          ].map(([u, v]) => project(toView(add(centre, add(scale(face.col, u), scale(face.row, v))), cubie.moving)));
+        fill(square(0.5), BODY);
+        const k = cubie.stickers[f];
+        if (k >= 0) fill(square(STICKER_HALF), darken(STICKER_COLORS[facelets[k]] ?? "#444444", shade));
+      });
     }
+
     // 1-pixel outline around the cube.
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
@@ -131,7 +163,18 @@ export function createCubeView(container) {
       quat = q;
       schedule();
     },
+    /** Show a layer turned by `angle` radians, clockwise as seen from that face ("U", "R", ...); null for none. */
+    setTurn(face, angle = 0) {
+      turn = face ? { face, angle } : null;
+      schedule();
+    },
   };
+}
+
+/** The quaternion turning by `angle` radians about the unit vector `axis`. */
+export function axisAngle([x, y, z], angle) {
+  const s = Math.sin(angle / 2);
+  return { x: x * s, y: y * s, z: z * s, w: Math.cos(angle / 2) };
 }
 
 // ---- small vector helpers ----

@@ -321,7 +321,7 @@ img.icon {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center; /* taller than the frame: scroll from the top, don't clip it */
   text-align: center;
   padding: 24px;
   background: rgba(7, 6, 15, 0.72);
@@ -405,35 +405,6 @@ img.icon {
   color: var(--green);
 }
 
-.howto-note {
-  margin: 8px 0 0;
-  color: var(--muted);
-}
-
-.control-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.control-desc {
-  color: var(--text);
-  margin-left: 8px;
-  line-height: 1;
-}
-
-.control-desc b {
-  color: #fff;
-  font-weight: 400;
-  color: var(--yellow);
-}
-
 .chip {
   --c: #fff;
   width: 30px;
@@ -449,17 +420,10 @@ img.icon {
   flex-shrink: 0;
 }
 
-.chip-tilt {
-  --c: var(--line);
-  color: #fff;
-  font-family: var(--body);
-  font-size: 22px;
-}
-
 /* ---------- Setup modal ---------- */
 
 .modal {
-  width: min(560px, 100%);
+  width: min(600px, 100%);
   padding: 26px 28px 22px;
   background: var(--panel);
   border: 4px solid var(--line);
@@ -544,50 +508,171 @@ img.icon {
   color: var(--green);
 }
 
-.step .control-grid {
-  text-align: left;
-  align-self: stretch;
-  margin: 4px 0;
-}
-
-.howto-intro {
-  margin: 0 0 6px;
-  text-align: center;
-}
-
-.pickup-legend {
+/* How to play: tabs, the cinematic (cube + arena), "try it on your cube" */
+.tut-tabs {
+  list-style: none;
   display: flex;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 6px;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.tut-tabs button {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 2px solid var(--line-dark);
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.tut-tabs button.active {
+  color: #fff;
+  border-color: var(--line);
+  background: var(--line-dark);
+}
+
+.cinema {
+  display: flex;
+  gap: 12px;
   justify-content: center;
   flex-wrap: wrap;
 }
 
-.pickup-legend > div {
+.cinema figure {
+  position: relative;
+  margin: 0;
+  line-height: 0;
+}
+
+.cinema figcaption {
+  font-family: var(--pixel);
+  font-size: 7px;
+  line-height: 1;
+  color: var(--muted);
+  margin-bottom: 6px;
+  text-align: left;
+}
+
+.tut-arena {
+  image-rendering: pixelated;
+  border: 2px solid var(--line-dark);
+}
+
+.cinema.live .tut-arena {
+  border-color: var(--green);
+}
+
+.cinema.live .tut-arena-caption {
+  color: var(--green);
+}
+
+.tut-move {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: auto;
+  min-width: 34px;
+  padding: 0 6px;
+  color: #fff;
+  line-height: 1;
+}
+
+.tut-move.dark-text {
+  color: #0a0a12;
+}
+
+.tut-title {
+  margin: 12px 0 6px;
+}
+
+.tut-text {
+  min-height: 2.2em;
+}
+
+.tut-try {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.tut-try-list {
+  display: flex;
+  gap: 6px;
+}
+
+.try-chip {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--text);
+  border: 2px dashed var(--line);
+  padding: 5px 7px;
+}
+
+.try-chip.done {
+  color: var(--bg);
+  background: var(--green);
+  border: 2px solid var(--green);
+}
+
+.try-chip.done::before {
+  content: "✓ ";
+}
+
+.tut-try-ok {
+  display: none;
+  color: var(--green);
+}
+
+.tut-try.all-done .tut-try-ok {
+  display: inline;
+}
+
+.tut-skip {
+  margin-top: 6px;
+}
+
+/* Pickups lesson: the legend, each one lit once the ship has it */
+.pickup-legend {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.pickup-legend > span {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 10px 12px;
-  min-width: 120px;
+  padding: 8px 6px;
+  width: 136px;
   border: 3px solid var(--line-dark);
   background: var(--bg);
+  color: var(--muted);
+  text-align: center;
+}
+
+.pickup-legend > span.lit {
+  border-color: var(--yellow);
+  color: var(--text);
 }
 
 .pickup-legend b {
   font-family: var(--pixel);
   font-size: 9px;
   font-weight: 400;
-}
-
-.pickup-legend span {
-  color: var(--muted);
+  color: var(--text);
 }
 
 /* Connect step: a pixel square that blinks while waiting */
 .waiting-cube {
-  width: 48px;
-  height: 48px;
+  /* 3 stickers of 12 px + 2 gaps of 4 px = 44 px inside, + the 4 px border on each side */
+  width: 52px;
+  height: 52px;
   margin: 8px 0 18px;
   background: repeating-linear-gradient(0deg, var(--line) 0 12px, var(--line-dark) 12px 16px),
     repeating-linear-gradient(90deg, var(--line) 0 12px, var(--line-dark) 12px 16px);
