@@ -670,8 +670,9 @@ img.icon {
 
 /* Connect step: a pixel square that blinks while waiting */
 .waiting-cube {
-  width: 48px;
-  height: 48px;
+  /* 3 stickers of 12 px + 2 gaps of 4 px = 44 px inside, + the 4 px border on each side */
+  width: 52px;
+  height: 52px;
   margin: 8px 0 18px;
   background: repeating-linear-gradient(0deg, var(--line) 0 12px, var(--line-dark) 12px 16px),
     repeating-linear-gradient(90deg, var(--line) 0 12px, var(--line-dark) 12px 16px);
