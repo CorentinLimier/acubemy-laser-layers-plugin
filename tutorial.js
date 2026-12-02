@@ -1,10 +1,12 @@
 import { rotate } from "./cube.js";
 import { axisAngle, createCubeView, STICKER_COLORS } from "./cube-view.js";
-import { drawSprite, fillIcons, pixel, spriteCanvas } from "./sprites.js";
+import { drawSprite, fillIcons, pixel, spriteCanvases } from "./sprites.js";
 
 // The "How to play" step: short looping cinematics, one per control. On the left, a pixel cube
 // turns a layer; on the right, a little arena shows what that does to the ship. Under each one,
 // "try it on your cube": doing the moves for real ticks them off, then the next lesson starts.
+// A real move also takes over the arena for a few seconds (live mode): the player's own moves
+// and tilt fly the ship, until they stop and the lesson's loop comes back.
 
 const W = 96; // arena canvas pixels
 const H = 64;
@@ -13,6 +15,19 @@ const TURN = 0.35; // seconds a quarter turn takes on screen
 const SLIDE = 0.5; // seconds the ship takes to glide after a move
 const LABEL = 1.1; // seconds a move's label stays up
 const FADE = 0.2; // seconds of fade at each end of a loop
+
+// Live mode: the game's physics, scaled to the little arena.
+const LIVE_IMPULSE = 90; // arena pixels per second added by a move
+const LIVE_DRAG = 4.6; // exponential velocity decay rate, as in the game
+const LIVE_IDLE = 4; // seconds without input before the lesson's loop comes back
+const PUSH = { U: [-1, 0], "U'": [1, 0], R: [0, -1], "R'": [0, 1] }; // same directions as the game
+const TARGET_SPOTS = [
+  [48, 10],
+  [84, 22],
+  [12, 14],
+  [82, 52],
+  [14, 50],
+];
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const progress = (t, at, dur) => clamp01((t - at) / dur);
@@ -31,6 +46,7 @@ const SCENES = [
     title: "Turn U to slide",
     text: "The ship follows the front row of the layer you turn: <b>U</b> slides it left, <b>U'</b> slides it right.",
     tries: ["U", "U'"],
+    start: [48, 40],
     duration: 4.2,
     moves: [
       { at: 0.5, move: "U", push: [-26, 0] },
@@ -45,6 +61,7 @@ const SCENES = [
     title: "Turn R to fly up and down",
     text: "Same with the right layer: <b>R</b> pushes the ship up, <b>R'</b> pushes it down. It drifts and slows down on its own, so keep turning.",
     tries: ["R", "R'"],
+    start: [48, 44],
     duration: 4.2,
     moves: [
       { at: 0.5, move: "R", push: [0, -20] },
@@ -59,6 +76,8 @@ const SCENES = [
     title: "Turn D to fire",
     text: "Turn the bottom layer, <b>either way</b>, to fire your laser. It destroys every ship in its path, and each shot costs one <b>ammo</b> (the yellow bars).",
     tries: ["D"],
+    start: [48, 44],
+    targets: true,
     duration: 4.4,
     moves: [
       { at: 0.5, move: "D" },
@@ -79,6 +98,8 @@ const SCENES = [
     title: "Tilt to aim",
     text: "Tilt the cube like a tray: the laser fires the way it leans. Lean it right to shoot right, away from you to shoot up.",
     tries: ["Tilt"],
+    start: [44, 40],
+    targets: true,
     duration: 5.4,
     moves: [
       { at: 1.45, move: "D" },
@@ -130,6 +151,8 @@ const SCENES = [
         <span data-pickup="heart"><img class="icon" data-icon="heart" alt="" /><b>REPAIR</b>+10 hull</span>
       </span>`,
     tries: [],
+    start: [14, 40],
+    pickups: true,
     duration: 4.6,
     moves: [
       { at: 0.4, move: "U'", push: [22, 0] },
@@ -161,9 +184,7 @@ const STARS = Array.from({ length: 36 }, (_, i) => {
 
 function createArena(canvas, root) {
   const ctx = canvas.getContext("2d");
-  const spr = Object.fromEntries(
-    ["player", "flameA", "flameB", "chaser", "shooter", "ammo", "shield", "heart"].map((n) => [n, spriteCanvas(n)])
-  );
+  const spr = spriteCanvases();
   const dot = (x, y, color, size) => pixel(ctx, x, y, color, size);
   // Where the ship is (before or after it glides) as the moves push it around.
   const shipAt = (x, y, t, moves) =>
@@ -300,6 +321,7 @@ export function createTutorial(root, { onBack, onStart }) {
   const btnBack = $(".tut-back");
   const btnNext = $(".tut-next");
   const btnSkip = $(".tut-skip");
+  const arenaCaption = $(".tut-arena-caption");
 
   const canvas = $(".tut-arena");
   canvas.width = W;
@@ -320,12 +342,18 @@ export function createTutorial(root, { onBack, onStart }) {
   let frame = 0;
   let tried = new Set();
   let advanceTimer = 0;
+  let live = null; // live mode state, see startLive
+  let realQuat = { x: 0, y: 0, z: 0, w: 1 }; // the player's cube, from the gyro
+  let realLean = [0, 0]; // where its top leans: (right, toward the player)
+  let wasLevel = false; // the cube has been held level since this lesson opened
 
   function show(i) {
     index = i;
     const scene = SCENES[i];
     startedAt = performance.now();
     tried = new Set();
+    stopLive(startedAt);
+    wasLevel = false;
     clearTimeout(advanceTimer);
     for (const b of tabs.querySelectorAll("button")) b.classList.toggle("active", Number(b.dataset.scene) === i);
     title.textContent = scene.title;
@@ -342,6 +370,11 @@ export function createTutorial(root, { onBack, onStart }) {
 
   function tick(now) {
     frame = requestAnimationFrame(tick);
+    if (live && now / 1000 - live.last > LIVE_IDLE) stopLive(now);
+    if (live) {
+      drawLive(now / 1000);
+      return;
+    }
     const scene = SCENES[index];
     const t = ((now - startedAt) / 1000) % scene.duration;
 
@@ -353,17 +386,111 @@ export function createTutorial(root, { onBack, onStart }) {
 
     // The label of the move being made.
     const labels = [...scene.moves.map((m) => ({ at: m.at, text: m.move, face: m.move[0] })), ...(scene.labels ?? [])];
-    const label = labels.filter((l) => t >= l.at && t < l.at + LABEL).pop();
-    moveChip.classList.toggle("hidden", !label);
-    if (label) {
-      moveChip.textContent = label.text;
-      moveChip.style.setProperty("--c", label.face ? STICKER_COLORS[label.face] : "var(--line)");
-      moveChip.classList.toggle("dark-text", label.face === "U" || label.face === "D");
-    }
+    // The newest label wins when two overlap.
+    showLabel(labels.filter((l) => t >= l.at && t < l.at + LABEL).reduce((a, b) => (!a || b.at > a.at ? b : a), null));
 
     arena.clear();
     scene.draw(arena, t);
     cinema.style.opacity = String(clamp01(Math.min(t, scene.duration - t) / FADE));
+  }
+
+  function showLabel(label) {
+    moveChip.classList.toggle("hidden", !label);
+    if (!label) return;
+    moveChip.textContent = label.text;
+    moveChip.style.setProperty("--c", label.face ? STICKER_COLORS[label.face] : "var(--line)");
+    moveChip.classList.toggle("dark-text", label.face === "U" || label.face === "D");
+  }
+
+  // ---- live mode: the player's own cube flies the arena ship ----
+
+  function startLive(now) {
+    const scene = SCENES[index];
+    live = {
+      x: scene.start[0],
+      y: scene.start[1],
+      vx: 0,
+      vy: 0,
+      facing: -Math.PI / 2,
+      prev: now,
+      last: now,
+      turn: null, // the last real move: { move, at }
+      shots: [], // { at, x, y, dx, dy }
+      target: scene.targets ? { spot: 0, x: TARGET_SPOTS[0][0], y: TARGET_SPOTS[0][1], diedAt: -Infinity } : null,
+      pickups: scene.pickups ? ["ammo", "shield", "heart"].map((kind, i) => ({ kind, x: 36 + 22 * i, y: 40, gotAt: null })) : [],
+    };
+    cinema.classList.add("live");
+    arenaCaption.textContent = "YOUR SHIP · LIVE";
+  }
+
+  function stopLive(now) {
+    live = null;
+    startedAt = now; // the lesson's loop starts over
+    cube.setQuaternion(leanQuat([0, 0]));
+    cinema.classList.remove("live");
+    arenaCaption.textContent = "YOUR SHIP";
+  }
+
+  function fire(now) {
+    const [dx, dy] = [Math.cos(live.facing), Math.sin(live.facing)];
+    live.shots.push({ at: now, x: live.x, y: live.y, dx, dy });
+    const tg = live.target;
+    if (!tg || now - tg.diedAt < 0.8) return;
+    const [vx, vy] = [tg.x - live.x, tg.y - live.y];
+    const along = vx * dx + vy * dy;
+    if (along > 0 && Math.abs(vx * dy - vy * dx) < 8) tg.diedAt = now;
+  }
+
+  function drawLive(now) {
+    const dt = Math.min(0.05, now - live.prev);
+    live.prev = now;
+
+    // Ship: the game's impulse-and-drag physics, kept inside the arena; aimed by the real tilt.
+    const decay = Math.exp(-LIVE_DRAG * dt);
+    live.vx *= decay;
+    live.vy *= decay;
+    live.x += live.vx * dt;
+    live.y += live.vy * dt;
+    if (live.x < 8 || live.x > W - 8) [live.x, live.vx] = [Math.min(W - 8, Math.max(8, live.x)), 0];
+    if (live.y < 8 || live.y > H - 8) [live.y, live.vy] = [Math.min(H - 8, Math.max(8, live.y)), 0];
+    if (Math.hypot(...realLean) > 0.1) live.facing = Math.atan2(realLean[1], realLean[0]);
+
+    // Cube: the real orientation, and the layer just turned nudging the way it went.
+    cube.setQuaternion(realQuat);
+    const turn = live.turn;
+    const p = turn ? progress(now, turn.at, 0.3) : 1;
+    cube.setTurn(turn && p < 1 ? turn.move[0] : null, turn ? (isPrime(turn.move) ? -0.6 : 0.6) * Math.sin(Math.PI * p) : 0);
+    showLabel(turn && now - turn.at < LABEL ? { text: turn.move, face: turn.move[0] } : null);
+
+    arena.clear();
+    const tg = live.target;
+    if (tg) {
+      const dead = now - tg.diedAt;
+      if (dead < 0.8) arena.sparkle(tg.x, tg.y, dead, "chaser");
+      else {
+        if (tg.diedAt > -Infinity) {
+          // Shot: respawn somewhere else, away from the ship.
+          tg.spot = (tg.spot + 1) % TARGET_SPOTS.length;
+          if (Math.hypot(TARGET_SPOTS[tg.spot][0] - live.x, TARGET_SPOTS[tg.spot][1] - live.y) < 20) tg.spot = (tg.spot + 1) % TARGET_SPOTS.length;
+          [tg.x, tg.y] = TARGET_SPOTS[tg.spot];
+          tg.diedAt = -Infinity;
+        }
+        arena.enemy("chaser", tg.x, tg.y, now, {});
+      }
+    }
+    for (const pk of live.pickups) {
+      if (pk.gotAt === null && Math.hypot(pk.x - live.x, pk.y - live.y) < 9) pk.gotAt = now;
+      if (pk.gotAt === null) arena.pickup(pk.kind, pk.x, pk.y, now);
+      else arena.sparkle(pk.x, pk.y, now - pk.gotAt, pk.kind);
+      arena.light(pk.kind, pk.gotAt !== null);
+    }
+    // All collected: put them back after a moment.
+    if (live.pickups.length && live.pickups.every((pk) => pk.gotAt !== null && now - pk.gotAt > 2)) for (const pk of live.pickups) pk.gotAt = null;
+    live.shots = live.shots.filter((s) => now - s.at < 0.3);
+    for (const s of live.shots) arena.laser(s.x, s.y, s.dx, s.dy, now - s.at);
+    const shield = live.pickups.find((pk) => pk.kind === "shield");
+    arena.ship(live.x, live.y, now, [], live.facing, { shield: !!shield && shield.gotAt !== null && now - shield.gotAt < 3 });
+    cinema.style.opacity = "1";
   }
 
   /** Tick off a try; once the lesson's are all done, move on to the next lesson. */
@@ -375,7 +502,7 @@ export function createTutorial(root, { onBack, onStart }) {
     if (tried.size < scene.tries.length) return;
     tryBox.classList.add("all-done");
     const from = index;
-    advanceTimer = setTimeout(() => index === from && frame && show(index + 1), 1200);
+    advanceTimer = setTimeout(() => index === from && frame && show(index + 1), 2000); // time to see the move land
   }
 
   btnBack.addEventListener("click", () => (index ? show(index - 1) : onBack()));
@@ -394,14 +521,39 @@ export function createTutorial(root, { onBack, onStart }) {
       frame = 0;
       clearTimeout(advanceTimer);
     },
-    /** A real move on the player's cube. */
+    /** A real move on the player's cube: ticks the lesson's try, and flies the arena ship. */
     handleMove(letter, direction) {
-      if (frame) markTried(letter === "D" ? "D" : letter + (direction ? "'" : ""));
+      if (!frame) return;
+      const move = letter + (direction ? "'" : "");
+      markTried(letter === "D" ? "D" : move);
+      if (!PUSH[move] && letter !== "D") return;
+      const now = performance.now() / 1000;
+      if (!live) startLive(now);
+      live.last = now;
+      live.turn = { move, at: now };
+      if (PUSH[move]) {
+        live.vx += PUSH[move][0] * LIVE_IMPULSE;
+        live.vy += PUSH[move][1] * LIVE_IMPULSE;
+      } else fire(now);
     },
-    /** The real cube's orientation: a clear lean ticks off "Tilt". */
+    /**
+     * The real cube's orientation. A clear lean ticks off "Tilt", but only one that starts
+     * after the lesson opened: the cube must have been level first. In the Aim lesson,
+     * leaning also takes over the arena.
+     */
     handleGyro(q) {
+      realQuat = q;
       const [x, , z] = rotate(q, [0, 1, 0]);
-      if (frame && Math.hypot(x, z) > 0.35) markTried("Tilt");
+      realLean = [x, z];
+      if (!frame) return;
+      const amount = Math.hypot(x, z);
+      if (amount < 0.15) wasLevel = true;
+      else if (wasLevel && amount > 0.35) markTried("Tilt");
+      if (amount > 0.15 && SCENES[index].tries.includes("Tilt")) {
+        const now = performance.now() / 1000;
+        if (!live) startLive(now);
+        live.last = now;
+      }
     },
   };
 }

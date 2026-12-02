@@ -1,4 +1,4 @@
-import { drawSprite, pixel, spriteCanvas } from "./sprites.js";
+import { drawSprite, pixel, spriteCanvases } from "./sprites.js";
 
 // Pixel art: the canvas is drawn at 1/PX resolution and scaled up without smoothing.
 // Game logic stays in screen pixels; only drawing converts to game pixels.
@@ -94,9 +94,7 @@ export class Game {
     if (!ctx) throw new Error("Canvas 2D context unavailable");
     this.ctx = ctx;
     this.cb = callbacks;
-    this.spr = Object.fromEntries(
-      ["player", "flameA", "flameB", "chaser", "shooter", "ammo", "shield", "heart"].map((n) => [n, spriteCanvas(n)])
-    );
+    this.spr = spriteCanvases();
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }

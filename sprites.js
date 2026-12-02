@@ -133,6 +133,11 @@ export function spriteCanvas(name, scale = 1) {
   return canvas;
 }
 
+/** Every sprite on its own canvas, by name, one canvas pixel per sprite pixel. */
+export function spriteCanvases() {
+  return Object.fromEntries(Object.keys(SPRITES).map((name) => [name, spriteCanvas(name)]));
+}
+
 /** A sprite as an image URL, for <img> icons in the HUD and the setup modal. */
 export function spriteURL(name, scale = 2) {
   return spriteCanvas(name, scale).toDataURL();
