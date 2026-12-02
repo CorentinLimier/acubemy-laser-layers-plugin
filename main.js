@@ -152,6 +152,8 @@ function startGame() {
   tutorial.stop();
   setup.classList.add("hidden");
   screenGameOver.classList.add("hidden");
+  // The HUD was hidden: showing it again would replay the last run's milestone banner.
+  milestoneBanner.classList.remove("show");
   hud.classList.remove("hidden");
   resetAimSmoothing();
   game.startCountdown();
