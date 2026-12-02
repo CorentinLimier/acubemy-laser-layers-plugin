@@ -384,7 +384,8 @@ export class Game {
     const y = c.y + Math.sin(angle) * r;
 
     const w = this.wave;
-    const canShoot = w >= 2 && Math.random() < 0.32;
+    // Shooters from wave 2, more often each wave: 12%, 17%, 22%… up to 32%.
+    const canShoot = w >= 2 && Math.random() < Math.min(0.32, 0.12 + 0.05 * (w - 2));
     const type = canShoot ? "shooter" : "chaser";
 
     if (type === "chaser") {
@@ -447,9 +448,11 @@ export class Game {
 
     // enemy spawning
     if (now >= this.nextSpawnAt) {
-      const interval = lerp(1350, 380, Math.min(this.wave - 1, 10) / 10);
+      // Spawns speed up over 14 waves instead of 10, from a slightly calmer start.
+      const interval = lerp(1450, 380, Math.min(this.wave - 1, 14) / 14);
       this.spawnEnemy(now);
-      if (this.wave >= 4 && Math.random() < 0.35) this.spawnEnemy(now);
+      // Double spawns from wave 4, ramping 10%, 20%, 30%, then 35%.
+      if (this.wave >= 4 && Math.random() < Math.min(0.35, 0.1 * (this.wave - 3))) this.spawnEnemy(now);
       this.nextSpawnAt = now + interval + (Math.random() * 140 - 70);
     }
 
