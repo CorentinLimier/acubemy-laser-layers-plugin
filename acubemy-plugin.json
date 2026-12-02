@@ -1,0 +1,10 @@
+{
+  "sdk": 1,
+  "id": "laser-layers",
+  "name": "Laser Layers",
+  "author": "Corentin Limier",
+  "version": "0.1.0",
+  "description": "Arena brawler for smart cubes: twist U and R to move, tilt the cube to aim, turn D to fire your laser.",
+  "entry": "index.html",
+  "permissions": ["moves", "gyro", "state"]
+}

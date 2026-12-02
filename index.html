@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LASER LAYERS</title>
+    <!-- acubemy plugin SDK: the global `acubemy` (cube moves, gyro, device, stickers) -->
+    <script src="https://cdn.jsdelivr.net/gh/acubemy/plugin-sdk@1/v1.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <canvas id="game-canvas"></canvas>
+
+        <div id="vignette-hit"></div>
+
+        <div id="hud" class="hidden">
+          <div class="hud-top">
+            <div class="hp-wrap">
+              <div class="hud-label"><img class="icon" data-icon="heart" alt="" /> HULL</div>
+              <div class="hp-bar-track"><div class="hp-bar-fill" id="hp-fill"></div></div>
+            </div>
+            <div class="hud-block">
+              <div class="hud-label">SCORE</div>
+              <div class="hud-value" id="hud-score">0</div>
+            </div>
+            <div class="hud-right">
+              <div class="hud-mini"><span class="hud-label">WAVE</span><span id="hud-wave">1</span></div>
+              <div class="hud-mini"><span class="hud-label">KILLS</span><span id="hud-kills">0</span></div>
+              <button id="btn-hud-reset-gyro" class="btn-recal" title="Hold the cube white on top, green in front, then click">⟲ RESET GYRO</button>
+            </div>
+          </div>
+          <div id="milestone-banner"></div>
+          <div id="loadout">
+            <div class="loadout-pill loadout-ammo" id="pill-ammo">
+              <img class="icon" data-icon="ammo" alt="" />
+              <span>AMMO</span>
+              <span class="pill-value" id="ammo-count">0</span>
+            </div>
+            <div class="loadout-pill loadout-armor" id="pill-armor">
+              <img class="icon" data-icon="shield" alt="" />
+              <span>SHIELD</span>
+              <span class="pill-value" id="armor-count">OFF</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="setup" class="screen">
+          <div class="modal" role="dialog" aria-labelledby="setup-title">
+            <h1 class="logo" id="setup-title">LASER<span>LAYERS</span></h1>
+            <ol class="steps">
+              <li data-step="connect">Connect</li>
+              <li data-step="orient">Orientation</li>
+              <li data-step="howto">How to play</li>
+            </ol>
+
+            <section class="step" data-step="connect">
+              <div class="waiting-cube" aria-hidden="true"></div>
+              <h2 class="step-title">Connect your cube</h2>
+              <p class="step-text">Connect your smart cube in acubemy. The game continues as soon as it's connected.</p>
+            </section>
+
+            <section class="step" data-step="nogyro">
+              <div class="waiting-cube" aria-hidden="true"></div>
+              <h2 class="step-title">This game needs a gyro cube</h2>
+              <p class="step-text"><span id="nogyro-name">Your cube</span> isn't sending any orientation data. Laser Layers aims with the cube's gyroscope: connect a smart cube that has one in acubemy.</p>
+              <p class="step-note">If your cube does have a gyroscope, move it a little: the game continues as soon as acubemy sends its orientation.</p>
+            </section>
+
+            <section class="step" data-step="orient">
+              <div class="cv-scene" id="cube-view"></div>
+              <h2 class="step-title">Hold it <span class="white-text">white on top</span>, <span class="green-text">green in front</span></h2>
+              <p class="step-text">This is how the cube is held right now. If the picture doesn't match your hands, hold the cube white on top and green facing you, then reset the gyro.</p>
+              <p id="orient-status" class="status-line"></p>
+              <div class="step-buttons">
+                <button id="btn-reset-gyro" class="btn-outline">⟲ Reset gyro</button>
+                <button id="btn-orient-next" class="btn-primary">Next ▸</button>
+              </div>
+            </section>
+
+            <section class="step" data-step="howto">
+              <h2 class="step-title">How to play</h2>
+              <div class="control-grid">
+                <p class="howto-intro">You fly the <img class="icon" data-icon="player" alt="ship" /> ship. Survive the waves of <img class="icon" data-icon="chaser" alt="fighters" /> <img class="icon" data-icon="shooter" alt="saucers" />.</p>
+                <div class="control-row">
+                  <span class="chip" style="--c:#f2f5f8;color:#0a0a12">U</span>
+                  <span class="control-desc">Top layer · <b>U</b> moves left, <b>U'</b> moves right</span>
+                </div>
+                <div class="control-row">
+                  <span class="chip" style="--c:#ff2d4d">R</span>
+                  <span class="control-desc">Right layer · <b>R</b> moves up, <b>R'</b> moves down</span>
+                </div>
+                <div class="control-row">
+                  <span class="chip" style="--c:#ffd400;color:#0a0a12">D</span>
+                  <span class="control-desc">Bottom layer, either way · fires the laser · kills instantly · costs 1 <b>ammo</b></span>
+                </div>
+                <div class="control-row">
+                  <span class="chip chip-tilt" aria-hidden="true">⤢</span>
+                  <span class="control-desc">Tilt the cube like a plate to aim: the laser fires the way it leans</span>
+                </div>
+              </div>
+              <div class="pickup-legend">
+                <div><img class="icon" data-icon="ammo" alt="" /><b>AMMO</b><span>+2 shots</span></div>
+                <div><img class="icon" data-icon="shield" alt="" /><b>SHIELD</b><span>3 s, no damage</span></div>
+                <div><img class="icon" data-icon="heart" alt="" /><b>REPAIR</b><span>+10 hull</span></div>
+              </div>
+              <p class="howto-note">Fly over them to pick them up.</p>
+              <div class="step-buttons">
+                <button id="btn-howto-back" class="btn-outline">◂ Orientation</button>
+                <button id="btn-start-game" class="btn-primary">▶ START GAME</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div id="screen-gameover" class="screen hidden">
+          <h2 class="gameover-title">GAME OVER</h2>
+          <div class="final-stats">
+            <div><span class="stat-label">SCORE</span><span class="stat-value" id="final-score">0</span></div>
+            <div><span class="stat-label">BEST</span><span class="stat-value" id="final-best">0</span></div>
+            <div><span class="stat-label">WAVE</span><span class="stat-value" id="final-wave">0</span></div>
+            <div><span class="stat-label">KILLS</span><span class="stat-value" id="final-kills">0</span></div>
+          </div>
+          <button id="btn-retry" class="btn-primary">RETRY</button>
+          <button id="btn-menu" class="btn-secondary">Setup</button>
+        </div>
+
+      </div>
+    </div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
