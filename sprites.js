@@ -17,6 +17,7 @@ const PALETTE = {
   T: "#16306b", // shield shade
   H: "#ff4f7a", // heart
   P: "#ffb3c6", // heart highlight
+  V: "#c2185b", // heart shade
   Q: "#4a2f00", // cartridge outline
   E: "#c9902c", // brass
   F: "#f3c86a", // brass highlight
@@ -108,6 +109,38 @@ const SPRITES = {
     "...HHHHH...",
     "....HHH....",
     ".....H.....",
+  ],
+  // Full repair, dropped by shooters: a white-rimmed heart that beats between these two frames.
+  repairSmall: [
+    "...WWW.WWW...",
+    "..WHHHWHHHW..",
+    ".WHPPHHHHHHW.",
+    "WHHPHHHHHHHHW",
+    "WHHHHHHHHHHHW",
+    "WHHHHHHHHHVHW",
+    ".WHHHHHHHVVW.",
+    "..WHHHHHVVW..",
+    "...WHHHVVW...",
+    "....WHVVW....",
+    ".....WVW.....",
+    "......W......",
+  ],
+  repairBig: [
+    "....WWW...WWW....",
+    "...WHHHW.WHHHW...",
+    "..WHPPHHWHHHHHW..",
+    ".WHPPHHHHHHHHHHW.",
+    "WHHPHHHHHHHHHHHHW",
+    "WHHHHHHHHHHHHHHHW",
+    "WHHHHHHHHHHHHHVHW",
+    ".WHHHHHHHHHHHVVW.",
+    "..WHHHHHHHHHVVW..",
+    "...WHHHHHHHVVW...",
+    "....WHHHHHVVW....",
+    ".....WHHHVVW.....",
+    "......WHVVW......",
+    ".......WVW.......",
+    "........W........",
   ],
 };
 

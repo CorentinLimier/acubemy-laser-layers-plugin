@@ -19,6 +19,7 @@ const PICKUP_SPAWN_JITTER = 1600;
 const AMMO_PER_PICKUP = 2;
 
 const START_AMMO = 3;
+const REPAIR_LIFE = 9000; // how long a full repair stays before it vanishes
 
 export function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -275,13 +276,25 @@ export class Game {
     this.cb.onScore?.(Math.floor(this.scoreFloat));
     this.spawnParticles(e.x, e.y, e.type === "shooter" ? "#c04dff" : "#ff2d4d", 10);
     this.spawnParticles(e.x, e.y, "#ff9a1f", 8);
-    if (Math.random() < 0.16) {
-      this.orbs.push({ x: e.x, y: e.y, heal: 10, life: 9000 });
+    // Drops only where the ship can fly to them: never outside the ring.
+    if (this.isReachable(e.x, e.y)) {
+      if (e.type === "shooter") {
+        // Shooters are the hard ones: each kill drops a full repair.
+        this.orbs.push({ x: e.x, y: e.y, full: true, life: REPAIR_LIFE });
+      } else if (Math.random() < 0.16) {
+        this.orbs.push({ x: e.x, y: e.y, heal: 10, life: 9000 });
+      }
     }
     if ([10, 25, 50, 100, 200].includes(this.kills)) {
       this.cb.onMilestone?.(`${this.kills} KILLS!`);
       this.shake(140, 5);
     }
+  }
+
+  /** Whether the player's ship can get to (x, y): inside the arena ring. */
+  isReachable(x, y) {
+    const c = this.center;
+    return Math.hypot(x - c.x, y - c.y) <= this.arenaRadius - this.player.radius;
   }
 
   shake(durationMs, magnitude) {
@@ -448,9 +461,16 @@ export class Game {
       o.life -= dtMs;
       if (o.life <= 0) return false;
       if (Math.hypot(o.x - p.x, o.y - p.y) >= 40) return true;
-      p.hp = Math.min(p.maxHp, p.hp + o.heal);
+      if (o.full) {
+        p.hp = p.maxHp;
+        this.spawnFloatText(p.x, p.y - 30, "FULL REPAIR!", "#ffe14d");
+        this.spawnParticles(o.x, o.y, "#ff4f7a", 14);
+        this.spawnParticles(o.x, o.y, "#ffe14d", 10);
+      } else {
+        p.hp = Math.min(p.maxHp, p.hp + o.heal);
+        this.spawnFloatText(p.x, p.y - 30, `+${o.heal} HP`, "#ff4f7a");
+      }
       this.cb.onHp?.(p.hp, p.maxHp);
-      this.spawnFloatText(p.x, p.y - 30, `+${o.heal} HP`, "#ff4f7a");
       return false;
     });
 
@@ -672,7 +692,14 @@ export class Game {
   drawOrbs(now) {
     for (const o of this.orbs) {
       if (o.life < 2000 && Math.floor(now / 120) % 2) continue; // about to vanish
-      this.drawSprite(this.spr.heart, o.x, o.y);
+      if (!o.full) {
+        this.drawSprite(this.spr.heart, o.x, o.y);
+        continue;
+      }
+      // Full repair: a heartbeat, two quick beats ("lub-dub") then a rest.
+      const t = now % 900;
+      const beat = t < 110 || (t > 220 && t < 330);
+      this.drawSprite(beat ? this.spr.repairBig : this.spr.repairSmall, o.x, o.y);
     }
   }
 
